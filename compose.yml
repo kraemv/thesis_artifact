@@ -1,0 +1,10 @@
+services:
+  master_agent:
+    image: setup/thesis
+    build: .
+    hostname: master_agent
+    platform: "linux/amd64"
+    ports:
+      - 127.0.0.1:443:443
+    cap_add:
+      - SYS_ADMIN
