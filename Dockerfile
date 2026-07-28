@@ -3,7 +3,7 @@ FROM debian:bookworm-20250929-slim
 # Install nginx prerequisites
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y \
-        build-essential curl gnupg2 ca-certificates git libssl-dev lsb-release debian-archive-keyring pkg-config wget
+        build-essential curl gnupg2 ca-certificates git libssl-dev lsb-release debian-archive-keyring pkg-config wget libpcre3-dev zlib1g-dev
 
 # Configure debian repositories
 RUN curl https://nginx.org/keys/nginx_signing.key | gpg --dearmor \
@@ -18,7 +18,7 @@ RUN ["/bin/bash", "-c", "echo -e 'Package: *\nPin: origin nginx.org\nPin: releas
 # Install OpenSSL
 RUN cd /tmp && wget https://www.openssl.org/source/openssl-3.0.18.tar.gz
 RUN cd /tmp && tar -zxvf openssl-3.0.18.tar.gz
-RUN cd /tmp/openssl-3.0.18 && ./config --prefix=/usr/local/ssl --openssldir=/usr/local/ssl -d shared no-asm no-ssl2 -g3 -ggdb -gdwarf-4 -fno-inline -O0 -fno-omit-frame-pointer
+RUN cd /tmp/openssl-3.0.18 && ./config --prefix=/usr/local/ssl --openssldir=/usr/local/ssl -d shared no-ssl2 -O3 -fomit-frame-pointer
 RUN cd /tmp/openssl-3.0.18 && make && make install
 RUN mv /usr/local/ssl/lib64/libssl.so.3 /lib/x86_64-linux-gnu/libssl.so.3
 RUN mv /usr/local/ssl/lib64/libcrypto.so.3 /lib/x86_64-linux-gnu/libcrypto.so.3
@@ -26,9 +26,9 @@ RUN mv /usr/local/ssl/lib64/libcrypto.so.3 /lib/x86_64-linux-gnu/libcrypto.so.3
 # Install pwndbg for debugging later
 RUN curl -qsL 'https://install.pwndbg.re' | sh -s -- -t pwndbg-gdb
 
-# Install nginx
-RUN apt-get update && \
-    DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y nginx=1.22.1-9+deb12u8
+RUN cd /tmp && git clone https://github.com/nginx/nginx && cd nginx && git checkout stable-1.22
+RUN cd /tmp/nginx && auto/configure --prefix=/etc/nginx --conf-path=/etc/nginx/nginx.conf --with-http_ssl_module && make
+RUN cd /tmp/nginx && make install
     
 # Do user setup
 RUN groupadd ipcuser
@@ -42,7 +42,8 @@ RUN chown agent:agent /home/agent
 RUN mkdir /tmp/ipcdir && chown root:ipcuser /tmp/ipcdir && chmod 2770 /tmp/ipcdir
 
 # Copy signing key
-COPY localhost.* /etc/nginx
+COPY localhost.key /etc/nginx/localhost.key
+COPY localhost.crt /etc/nginx/localhost.crt
 RUN cp /etc/nginx/localhost.key /home/nginx && chmod 644 /home/nginx/localhost.key
 
 
@@ -94,6 +95,9 @@ RUN rm /home/nginx/localhost.key
 # Copy server contents and configuration
 COPY contents /var/www
 COPY nginx.conf /etc/nginx
+RUN mkdir /var/log/nginx && touch /var/log/nginx/error.log && touch /var/log/nginx/access.log
+
+ENV PATH="/etc/nginx/sbin:${PATH}"
 
 # Expose TLS port
 EXPOSE 443
